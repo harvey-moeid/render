@@ -87,7 +87,8 @@ project.zip
 - `@remotion/cli` ditambahkan otomatis jika belum ada.
 - Entry default `src/index.ts`, relatif terhadap root project.
 - Composition ID wajib diisi dan harus sama persis.
-- FPS dari dashboard dikirim sebagai `--fps`. Flag ini baru tersedia sejak Remotion 4.0.424; pakai versi itu atau lebih baru agar pilihan FPS berlaku.
+- FPS dari dashboard dikirim sebagai `--fps` (tersedia sejak Remotion 4.0.424).
+- **Pilih FPS yang sama dengan composition.** Jumlah frame tidak berubah: composition 150 frame / 30 fps yang dirender 60 fps menjadi sekitar 2,5 detik (2x lebih cepat).
 - CRF: draft 28, standard 18, high 14.
 
 ## 4. Cara membuat ZIP
@@ -107,6 +108,7 @@ zip -r ../project.zip . -x 'node_modules/*' '.git/*' '.env*' 'out/*' '*.DS_Store
 | `remotion` tidak terdaftar | Tambahkan ke dependencies |
 | Entry file not found | Periksa kolom Entry file |
 | Composition ID kosong | Isi di dashboard |
+| Video Remotion terlalu cepat atau lambat | Samakan FPS dashboard dengan composition |
 
 ## 6. Keamanan
 
