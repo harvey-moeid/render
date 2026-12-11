@@ -2,17 +2,27 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import JSZip from 'jszip';
 import {
-  Activity, ArrowDownToLine, ArrowRight, BadgeCheck, Check, ChevronDown, Clock3, CloudUpload, ExternalLink, FileArchive, FileVideo2, Github, HardDrive,
+  Activity, ArrowDownToLine, ArrowRight, BadgeCheck, Ban, Check, ChevronDown, Clock3, CloudUpload, ExternalLink, FileArchive, FileVideo2, Github, HardDrive,
   KeyRound, Layers3, LoaderCircle, LockKeyhole, Play, RefreshCw, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Terminal, Upload, Video, X, Zap,
 } from 'lucide-react';
-import { dispatchRender, downloadArtifact, listArtifacts, listRuns, uploadArchive, verifyConnection, type GitHubConfig, type WorkflowRun } from './lib/github';
+import { dispatchRender, downloadArtifact, getRunFailure, listArtifacts, listRuns, uploadArchive, verifyConnection, type GitHubConfig, type WorkflowRun } from './lib/github';
 import './style.css';
+import './failure.css';
 
 type Engine = 'hyperframes' | 'remotion';
+type Tone = 'good' | 'bad' | 'warn' | 'live';
 const fmtSize = (n: number) => n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 const shortDate = (s: string) => new Date(s).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const makeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'startup_failure']);
+const CONCLUSION_LABELS: Record<string, string> = {
+  success: 'Completed', failure: 'Failed', timed_out: 'Timed out', startup_failure: 'Failed to start',
+  cancelled: 'Cancelled', skipped: 'Skipped', action_required: 'Needs approval', neutral: 'Neutral', stale: 'Expired',
+};
+const FALLBACK_REASON = 'The reason could not be loaded. Open the run on GitHub for the full log.';
+const runTitle = (run: WorkflowRun) => run.display_title || `Run #${run.run_number}`;
 
 function App() {
   const [engine, setEngine] = useState<Engine>('hyperframes');
@@ -37,7 +47,14 @@ function App() {
   const [showToken, setShowToken] = useState(false);
   const [activeRun, setActiveRun] = useState<number | null>(null);
   const [artifactBusy, setArtifactBusy] = useState<number | null>(null);
+  const [failures, setFailures] = useState<Record<number, string>>({});
+  const [waiting, setWaiting] = useState(false); // a render was just dispatched and its run has not shown up yet
+  const [tick, setTick] = useState(0); // bumped after every refresh so polling keeps going, even after an error
   const fileRef = useRef<HTMLInputElement>(null);
+  const prevActive = useRef<Set<number>>(new Set());
+  const requestedReasons = useRef<Set<number>>(new Set());
+  const pending = useRef<{ jobId: string; deadline: number } | null>(null);
+  const pollErrors = useRef(0);
 
   const config = useMemo<GitHubConfig>(() => ({ owner: owner.trim(), repo: repo.trim(), branch: branch.trim() || 'main', token }), [owner, repo, branch, token]);
   const isConfigured = Boolean(owner.trim() && repo.trim() && branch.trim() && token);
@@ -80,27 +97,94 @@ function App() {
       const data = await verifyConnection(config);
       setRepoName(data.full_name); setConnected(true);
       localStorage.setItem('render-studio-config', JSON.stringify({ owner, repo, branch }));
-      setNotice({ type: 'success', text: `Connected to ${data.full_name}. The token is kept in this tab’s memory only.` });
+      if (data.permissions && data.permissions.push === false) {
+        setNotice({ type: 'error', text: `Connected to ${data.full_name}, but this token cannot write to the repository. Renders will fail until the token has Contents: Read and write.` });
+      } else {
+        setNotice({ type: 'success', text: `Connected to ${data.full_name}. The token is kept in this tab’s memory only.` });
+      }
       await refreshRuns();
     } catch (error) { setConnected(false); setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Could not connect to GitHub.' }); }
     finally { setBusy(false); }
   };
 
-  const refreshRuns = async () => {
-    if (!isConfigured) return;
-    setLoadingRuns(true);
-    try { setRuns(await listRuns(config)); }
-    catch (error) { setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Could not load render history.' }); }
-    finally { setLoadingRuns(false); }
+  // Called with the freshly loaded runs. Tells the user when a run they were waiting on has finished.
+  const announceFinished = (next: WorkflowRun[]) => {
+    const pendingJob = pending.current;
+    const wasActive = prevActive.current;
+    const nowActive = new Set<number>();
+    const finished: WorkflowRun[] = [];
+    let foundPending = false;
+    for (const run of next) {
+      const isPending = Boolean(pendingJob && run.display_title?.includes(pendingJob.jobId));
+      if (isPending) foundPending = true;
+      if (run.status !== 'completed') { nowActive.add(run.id); continue; }
+      if (wasActive.has(run.id) || isPending) finished.push(run);
+    }
+    prevActive.current = nowActive;
+    if (foundPending) { pending.current = null; setWaiting(false); }
+    if (!finished.length) return;
+
+    const bad = finished.find((run) => run.conclusion !== 'success' && run.conclusion !== 'cancelled');
+    if (bad) {
+      requestedReasons.current.add(bad.id);
+      void getRunFailure(config, bad.id).catch(() => null).then((reason) => {
+        setFailures((prev) => ({ ...prev, [bad.id]: reason || FALLBACK_REASON }));
+        setNotice({ type: 'error', text: `Render failed: ${runTitle(bad)}. ${reason || 'Open Render history for details.'}` });
+      });
+      return;
+    }
+    const cancelled = finished.find((run) => run.conclusion === 'cancelled');
+    if (cancelled) { setNotice({ type: 'info', text: `Render cancelled: ${runTitle(cancelled)}.` }); return; }
+    setNotice({ type: 'success', text: `Render finished: ${runTitle(finished[0])}. Open Render history to download the video.` });
   };
 
-  // Keep refreshing while any run is queued or rendering, so status updates without clicking Refresh.
+  // If the dispatched run never shows up, say so instead of waiting silently.
+  const expirePending = () => {
+    const p = pending.current;
+    if (p && Date.now() > p.deadline) {
+      pending.current = null; setWaiting(false);
+      setNotice({ type: 'info', text: 'The render was sent, but GitHub has not listed the run yet. If it does not appear soon, check the Actions tab of the repository.' });
+    }
+  };
+
+  const refreshRuns = async (silent = false) => {
+    if (!isConfigured) return;
+    if (!silent) setLoadingRuns(true);
+    try {
+      const next = await listRuns(config);
+      pollErrors.current = 0;
+      announceFinished(next);
+      setRuns(next);
+    } catch (error) {
+      // Background polling only complains after 3 failures in a row, so one hiccup does not spam toasts.
+      pollErrors.current += 1;
+      if (!silent || pollErrors.current === 3) setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Could not load render history.' });
+    } finally {
+      expirePending();
+      if (!silent) setLoadingRuns(false);
+      setTick((value) => value + 1);
+    }
+  };
+
+  // Load the reason for runs that failed (once per run).
+  useEffect(() => {
+    if (!connected) return;
+    const targets = runs.filter((run) => run.status === 'completed' && run.conclusion && run.conclusion !== 'success' && run.conclusion !== 'cancelled' && run.conclusion !== 'skipped' && !requestedReasons.current.has(run.id)).slice(0, 5);
+    for (const run of targets) {
+      requestedReasons.current.add(run.id);
+      getRunFailure(config, run.id)
+        .then((reason) => setFailures((prev) => ({ ...prev, [run.id]: reason || FALLBACK_REASON })))
+        .catch(() => setFailures((prev) => ({ ...prev, [run.id]: FALLBACK_REASON })));
+    }
+  }, [runs, connected]);
+
+  // Keep refreshing while a run is queued/rendering or while a just-dispatched run has not appeared yet.
   const hasActiveRun = runs.some((run) => run.status !== 'completed');
   useEffect(() => {
-    if (!connected || !hasActiveRun) return;
-    const timer = window.setTimeout(() => { void refreshRuns(); }, 10000);
+    if (!connected || !(hasActiveRun || waiting)) return;
+    const timer = window.setTimeout(() => { void refreshRuns(true); }, hasActiveRun ? 10000 : 4000);
     return () => window.clearTimeout(timer);
-  }, [connected, hasActiveRun, runs]);
+  }, [connected, hasActiveRun, waiting, tick]);
 
   const startRender = async () => {
     setNotice(null);
@@ -114,9 +198,11 @@ function App() {
       const archivePath = await uploadArchive(config, file, jobId);
       setNotice({ type: 'info', text: 'Starting the render workflow…' });
       await dispatchRender(config, { engine, archive_path: archivePath, job_id: jobId, fps, composition_id: compositionId.trim(), entry_file: entryFile.trim() || 'src/index.ts', quality });
+      pending.current = { jobId, deadline: Date.now() + 120000 };
+      setWaiting(true);
       setNotice({ type: 'success', text: `Render started. Job ${jobId} is queued on GitHub Actions.` });
       setActiveTab('history');
-      window.setTimeout(() => { void refreshRuns(); }, 2500);
+      window.setTimeout(() => { void refreshRuns(true); }, 2500);
     } catch (error) { setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Could not start the render.' }); }
     finally { setBusy(false); }
   };
@@ -141,8 +227,18 @@ function App() {
     finally { setArtifactBusy(null); }
   };
 
-  const statusTone = (run: WorkflowRun) => run.status === 'completed' ? (run.conclusion === 'success' ? 'good' : 'bad') : 'live';
-  const statusText = (run: WorkflowRun) => run.status === 'completed' ? (run.conclusion === 'success' ? 'Completed' : run.conclusion || 'Failed') : run.status === 'in_progress' ? 'Rendering' : run.status === 'queued' ? 'Queued' : run.status;
+  const statusTone = (run: WorkflowRun): Tone => {
+    if (run.status !== 'completed') return 'live';
+    if (run.conclusion === 'success') return 'good';
+    if (run.conclusion && !FAILED_CONCLUSIONS.has(run.conclusion)) return 'warn'; // cancelled, skipped, ...
+    return 'bad';
+  };
+  const statusText = (run: WorkflowRun) => run.status === 'completed' ? (CONCLUSION_LABELS[run.conclusion || ''] ?? run.conclusion ?? 'Failed') : run.status === 'in_progress' ? 'Rendering' : run.status === 'queued' ? 'Queued' : run.status;
+  const reasonFor = (run: WorkflowRun) => {
+    if (run.status !== 'completed' || run.conclusion === 'success' || run.conclusion === 'skipped') return '';
+    if (run.conclusion === 'cancelled') return 'This run was cancelled on GitHub.';
+    return failures[run.id] ?? 'Checking what went wrong…';
+  };
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -196,7 +292,7 @@ function App() {
         {activeTab === 'history' && <>
           <section className="page-heading"><div><div className="eyebrow"><Activity size={13}/> JOB MONITOR</div><h1>Render history</h1><p>Track GitHub Actions jobs and download completed videos.</p></div><button className="secondary-button" onClick={() => void refreshRuns()} disabled={loadingRuns}><RefreshCw size={15} className={loadingRuns ? 'spin' : ''}/> Refresh</button></section>
           <section className="panel history-panel"><div className="history-head"><div><h2>Recent jobs</h2><p>Latest 20 runs from your render workflow.</p></div><span className="count-pill">{runs.length} JOBS</span></div>
-            {!connected ? <div className="empty-state"><Github size={28}/><b>Connect your repository</b><p>Open Settings to connect GitHub and see render jobs.</p><button className="secondary-button" onClick={() => setActiveTab('settings')}>Open settings <ArrowRight size={14}/></button></div> : runs.length === 0 ? <div className="empty-state"><Clock3 size={28}/><b>No render jobs yet</b><p>Your rendering runs will appear here after you start a job.</p><button className="secondary-button" onClick={() => setActiveTab('render')}>Create first render <ArrowRight size={14}/></button></div> : <div className="run-list">{runs.map((run) => <div className="run-row" key={run.id}><div className={`run-status ${statusTone(run)}`}>{run.status === 'in_progress' || run.status === 'queued' ? <LoaderCircle size={16}/> : run.conclusion === 'success' ? <Check size={16}/> : <X size={16}/>}</div><div className="run-main"><b>{run.display_title || run.name}</b><span>Run #{run.run_number} · {shortDate(run.created_at)}</span></div><span className={`status-label ${statusTone(run)}`}>{statusText(run)}</span><div className="run-actions"><a href={run.html_url} target="_blank" rel="noreferrer" className="icon-button" title="Open workflow"><ExternalLink size={15}/></a>{run.status === 'completed' && run.conclusion === 'success' && <button className="download-button" onClick={() => void handleArtifact(run)} disabled={artifactBusy === run.id}>{artifactBusy === run.id ? <LoaderCircle size={15} className="spin"/> : <ArrowDownToLine size={15}/>} Download</button>}</div></div>)}</div>}
+            {!connected ? <div className="empty-state"><Github size={28}/><b>Connect your repository</b><p>Open Settings to connect GitHub and see render jobs.</p><button className="secondary-button" onClick={() => setActiveTab('settings')}>Open settings <ArrowRight size={14}/></button></div> : runs.length === 0 ? <div className="empty-state"><Clock3 size={28}/><b>No render jobs yet</b><p>Your rendering runs will appear here after you start a job.</p><button className="secondary-button" onClick={() => setActiveTab('render')}>Create first render <ArrowRight size={14}/></button></div> : <div className="run-list">{runs.map((run) => { const tone = statusTone(run); const reason = reasonFor(run); return <div className="run-row" key={run.id}><div className={`run-status ${tone}`}>{tone === 'live' ? <LoaderCircle size={16}/> : tone === 'good' ? <Check size={16}/> : tone === 'warn' ? <Ban size={16}/> : <X size={16}/>}</div><div className="run-main"><b>{run.display_title || run.name}</b><span>Run #{run.run_number} · {shortDate(run.created_at)}</span>{reason && <span className={`run-reason ${tone}`}>{reason}</span>}</div><span className={`status-label ${tone}`}>{statusText(run)}</span><div className="run-actions"><a href={run.html_url} target="_blank" rel="noreferrer" className="icon-button" title="Open workflow"><ExternalLink size={15}/></a>{run.status === 'completed' && run.conclusion === 'success' && <button className="download-button" onClick={() => void handleArtifact(run)} disabled={artifactBusy === run.id}>{artifactBusy === run.id ? <LoaderCircle size={15} className="spin"/> : <ArrowDownToLine size={15}/>} Download</button>}</div></div>; })}</div>}
           </section>
         </>}
 
@@ -204,7 +300,7 @@ function App() {
           <section className="page-heading"><div><div className="eyebrow"><Settings2 size={13}/> CONFIGURATION</div><h1>Settings</h1><p>Connect the GitHub repository that will receive uploads and run renders.</p></div></section>
           <section className="panel settings-form-panel"><div className="history-head"><div><h2>GitHub connection</h2><p>Use a fine-grained Personal Access Token for this repository.</p></div><div className={`connection-chip ${connected ? 'connected' : ''}`}><i/>{connected ? 'Connected' : 'Disconnected'}</div></div>
             <div className="settings-fields"><div className="field-grid"><label>Repository owner<input value={owner} onChange={(e) => { setOwner(e.target.value); setConnected(false); }} placeholder="your-github-username" autoComplete="off"/></label><label>Repository name<input value={repo} onChange={(e) => { setRepo(e.target.value); setConnected(false); }} placeholder="video-render-project" autoComplete="off"/></label></div><label>Branch<input value={branch} onChange={(e) => { setBranch(e.target.value); setConnected(false); }} placeholder="main"/></label><label>Personal Access Token<div className="token-input"><KeyRound size={16}/><input type={showToken ? 'text' : 'password'} value={token} onChange={(e) => { setToken(e.target.value); setConnected(false); }} placeholder="github_pat_…" autoComplete="off"/><button onClick={() => setShowToken(!showToken)}>{showToken ? 'Hide' : 'Show'}</button></div></label>
-              <div className="permissions-box"><div><ShieldCheck size={18}/><b>Required token permissions</b></div><ul><li><code>Contents: Read and write</code> — save the uploaded ZIP in the repository.</li><li><code>Actions: Read and write</code> — dispatch workflow and read render history/artifacts.</li><li><code>Metadata: Read</code> — access repository information.</li></ul><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create a fine-grained token <ExternalLink size={13}/></a></div>
+              <div className="permissions-box"><div><ShieldCheck size={18}/><b>Required token permissions</b></div><ul><li><code>Contents: Read and write</code> — save the uploaded ZIP in the repository.</li><li><code>Actions: Read and write</code> — dispatch workflow and read render history/artifacts.</li><li><code>Checks: Read</code> — optional, shows the exact reason a render failed.</li><li><code>Metadata: Read</code> — access repository information.</li></ul><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create a fine-grained token <ExternalLink size={13}/></a></div>
               <div className="settings-actions"><button className="primary-button" onClick={() => void connect()} disabled={busy}>{busy ? <><LoaderCircle size={16} className="spin"/> Connecting…</> : <><Github size={16}/> Test connection</>}</button>{connected && <button className="secondary-button" onClick={() => { setConnected(false); setToken(''); setNotice({ type: 'info', text: 'Token cleared from this tab.' }); }}>Disconnect</button>}</div>
             </div>
           </section>
