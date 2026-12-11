@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import JSZip from 'jszip';
 import {
-  Activity, ArrowDownToLine, ArrowRight, BadgeCheck, Ban, Check, ChevronDown, Clock3, CloudUpload, ExternalLink, FileArchive, FileVideo2, Github, HardDrive,
+  Activity, ArrowDownToLine, ArrowRight, BadgeCheck, Ban, Check, ChevronDown, Clock3, Cloud, CloudUpload, ExternalLink, FileArchive, FileVideo2, Github, HardDrive,
   KeyRound, Layers3, LoaderCircle, LockKeyhole, Play, RefreshCw, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Terminal, Upload, Video, X, Zap,
 } from 'lucide-react';
@@ -143,7 +143,7 @@ function App() {
     const p = pending.current;
     if (p && Date.now() > p.deadline) {
       pending.current = null; setWaiting(false);
-      setNotice({ type: 'info', text: 'The render was sent, but GitHub has not listed the run yet. If it does not appear soon, check the Actions tab of the repository.' });
+      setNotice({ type: 'info', text: 'The render was sent, but GitHub has not listed the run yet. If it does not appear soon, check your repository on GitHub.' });
     }
   };
 
@@ -196,11 +196,11 @@ function App() {
     try {
       setNotice({ type: 'info', text: 'Uploading ZIP to the repository…' });
       const archivePath = await uploadArchive(config, file, jobId);
-      setNotice({ type: 'info', text: 'Starting the render workflow…' });
+      setNotice({ type: 'info', text: 'Starting the render…' });
       await dispatchRender(config, { engine, archive_path: archivePath, job_id: jobId, fps, composition_id: compositionId.trim(), entry_file: entryFile.trim() || 'src/index.ts', quality });
       pending.current = { jobId, deadline: Date.now() + 120000 };
       setWaiting(true);
-      setNotice({ type: 'success', text: `Render started. Job ${jobId} is queued on GitHub Actions.` });
+      setNotice({ type: 'success', text: `Render started. Job ${jobId} is queued for rendering.` });
       setActiveTab('history');
       window.setTimeout(() => { void refreshRuns(true); }, 2500);
     } catch (error) { setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Could not start the render.' }); }
@@ -242,13 +242,13 @@ function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Video size={19}/></div><div><strong>render<span>studio</span></strong><small>GITHUB ACTIONS</small></div></div>
+      <div className="brand"><div className="brand-mark"><Video size={19}/></div><div><strong>render<span>studio</span></strong><small>BY MOEIDWAE</small></div></div>
       <div className="workspace-label">WORKSPACE</div>
       <button className={`nav-item ${activeTab === 'render' ? 'active' : ''}`} onClick={() => setActiveTab('render')}><Layers3 size={17}/> Render studio <span className="nav-dot"/></button>
       <button className={`nav-item ${activeTab === 'history' ? 'active' : ''}`} onClick={() => { setActiveTab('history'); void refreshRuns(); }}><Clock3 size={17}/> Render history</button>
       <button className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')}><Settings2 size={17}/> Settings</button>
       <div className="sidebar-bottom">
-        <div className="runner-card"><div className="runner-icon"><Github size={17}/></div><div><b>GitHub Actions</b><small>{connected ? repoName : 'Not connected'}</small></div><span className={`online-dot ${connected ? 'on' : ''}`}/></div>
+        <div className="runner-card"><div className="runner-icon"><Cloud size={17}/></div><div><b>Cloud renderer</b><small>{connected ? repoName : 'Not connected'}</small></div><span className={`online-dot ${connected ? 'on' : ''}`}/></div>
         <div className="sidebar-foot"><span>RENDER STUDIO</span><span>v1.1.0</span></div>
       </div>
     </aside>
@@ -257,7 +257,7 @@ function App() {
       <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <b>{activeTab === 'render' ? 'New render' : activeTab === 'history' ? 'Render history' : 'Settings'}</b></div><div className="top-actions"><span className="runner-status"><i className={connected ? 'on' : ''}/>{connected ? 'GitHub connected' : 'GitHub not connected'}</span><div className="avatar">RS</div></div></header>
       <div className="page-wrap">
         {activeTab === 'render' && <>
-          <section className="page-heading"><div><div className="eyebrow"><Sparkles size={13}/> VIDEO PIPELINE</div><h1>Render studio</h1><p>Upload a composition archive and let GitHub Actions render it for you.</p></div><div className="heading-pill"><Zap size={14}/> Serverless rendering</div></section>
+          <section className="page-heading"><div><div className="eyebrow"><Sparkles size={13}/> VIDEO PIPELINE</div><h1>Render studio</h1><p>Upload a composition archive and render it in the cloud for you.</p></div><div className="heading-pill"><Zap size={14}/> Serverless rendering</div></section>
           <div className="render-layout">
             <section className="panel upload-panel">
               <div className="panel-head"><div><span className="step">01</span><div><h2>Composition source</h2><p>Choose the rendering engine and upload its ZIP.</p></div></div><span className="required">REQUIRED</span></div>
@@ -282,7 +282,7 @@ function App() {
               <div className="setting-block"><label className="field-label">FRAME RATE</label><div className="segmented">{['24','25','30','50','60'].map((value) => <button key={value} className={fps === value ? 'chosen' : ''} onClick={() => setFps(value)}>{value}<small>fps</small></button>)}</div></div>
               <div className="setting-block"><label className="field-label">OUTPUT FORMAT</label><div className="format-row"><div className="format-icon"><FileVideo2 size={19}/></div><div><b>MP4 · H.264</b><small>Compatible with most platforms</small></div><span className="format-lock"><LockKeyhole size={13}/> Default</span></div></div>
               <div className="setting-block"><label className="field-label">RENDER QUALITY</label><div className="quality-options">{[{id:'draft',title:'Draft',desc:'Faster preview'},{id:'standard',title:'Standard',desc:'Balanced output'},{id:'high',title:'High',desc:'Best quality'}].map((q) => <button key={q.id} className={`quality-card ${quality === q.id ? 'chosen' : ''}`} onClick={() => setQuality(q.id)}><span>{q.title}</span><small>{q.desc}</small>{quality === q.id && <Check size={14}/>}</button>)}</div></div>
-              <div className="setting-block"><label className="field-label">RENDER DESTINATION</label><div className="destination"><Github size={17}/><div><b>{connected ? repoName : 'GitHub Actions runner'}</b><small>{connected ? `Branch: ${branch}` : 'Connect a repository in Settings'}</small></div><span className="destination-tag">CLOUD</span></div></div>
+              <div className="setting-block"><label className="field-label">RENDER DESTINATION</label><div className="destination"><Cloud size={17}/><div><b>{connected ? repoName : 'Cloud renderer'}</b><small>{connected ? `Branch: ${branch}` : 'Connect a repository in Settings'}</small></div><span className="destination-tag">CLOUD</span></div></div>
             </section>
           </div>
           <section className="submit-bar"><div className="submit-info"><div className="submit-icon"><Activity size={17}/></div><div><b>{connected ? 'Ready to render' : 'GitHub connection required'}</b><small>{connected ? 'Your ZIP will be committed to the configured repository.' : 'Connect your GitHub repository in Settings before starting.'}</small></div></div><button className="primary-button" onClick={() => void startRender()} disabled={busy || validating}>{busy ? <><LoaderCircle size={16} className="spin"/> Processing…</> : <>Start render <ArrowRight size={16}/></>}</button></section>
@@ -290,8 +290,8 @@ function App() {
         </>}
 
         {activeTab === 'history' && <>
-          <section className="page-heading"><div><div className="eyebrow"><Activity size={13}/> JOB MONITOR</div><h1>Render history</h1><p>Track GitHub Actions jobs and download completed videos.</p></div><button className="secondary-button" onClick={() => void refreshRuns()} disabled={loadingRuns}><RefreshCw size={15} className={loadingRuns ? 'spin' : ''}/> Refresh</button></section>
-          <section className="panel history-panel"><div className="history-head"><div><h2>Recent jobs</h2><p>Latest 20 runs from your render workflow.</p></div><span className="count-pill">{runs.length} JOBS</span></div>
+          <section className="page-heading"><div><div className="eyebrow"><Activity size={13}/> JOB MONITOR</div><h1>Render history</h1><p>Track your render jobs and download completed videos.</p></div><button className="secondary-button" onClick={() => void refreshRuns()} disabled={loadingRuns}><RefreshCw size={15} className={loadingRuns ? 'spin' : ''}/> Refresh</button></section>
+          <section className="panel history-panel"><div className="history-head"><div><h2>Recent jobs</h2><p>Latest 20 render jobs.</p></div><span className="count-pill">{runs.length} JOBS</span></div>
             {!connected ? <div className="empty-state"><Github size={28}/><b>Connect your repository</b><p>Open Settings to connect GitHub and see render jobs.</p><button className="secondary-button" onClick={() => setActiveTab('settings')}>Open settings <ArrowRight size={14}/></button></div> : runs.length === 0 ? <div className="empty-state"><Clock3 size={28}/><b>No render jobs yet</b><p>Your rendering runs will appear here after you start a job.</p><button className="secondary-button" onClick={() => setActiveTab('render')}>Create first render <ArrowRight size={14}/></button></div> : <div className="run-list">{runs.map((run) => { const tone = statusTone(run); const reason = reasonFor(run); return <div className="run-row" key={run.id}><div className={`run-status ${tone}`}>{tone === 'live' ? <LoaderCircle size={16}/> : tone === 'good' ? <Check size={16}/> : tone === 'warn' ? <Ban size={16}/> : <X size={16}/>}</div><div className="run-main"><b>{run.display_title || run.name}</b><span>Run #{run.run_number} · {shortDate(run.created_at)}</span>{reason && <span className={`run-reason ${tone}`}>{reason}</span>}</div><span className={`status-label ${tone}`}>{statusText(run)}</span><div className="run-actions"><a href={run.html_url} target="_blank" rel="noreferrer" className="icon-button" title="Open workflow"><ExternalLink size={15}/></a>{run.status === 'completed' && run.conclusion === 'success' && <button className="download-button" onClick={() => void handleArtifact(run)} disabled={artifactBusy === run.id}>{artifactBusy === run.id ? <LoaderCircle size={15} className="spin"/> : <ArrowDownToLine size={15}/>} Download</button>}</div></div>; })}</div>}
           </section>
         </>}
@@ -307,7 +307,7 @@ function App() {
           <div className="security-callout"><LockKeyhole size={17}/><div><b>Security note</b><p>The token is not stored in localStorage or embedded in GitHub Pages. It remains in browser memory for this tab. Use a dedicated repository and revoke the token when no longer needed.</p></div></div>
         </>}
         {notice && <div className={`toast ${notice.type}`}><span>{notice.type === 'success' ? <BadgeCheck size={17}/> : notice.type === 'error' ? <X size={17}/> : <Activity size={17}/>}</span><p>{notice.text}</p><button onClick={() => setNotice(null)}><X size={15}/></button></div>}
-        <footer className="footer"><span>RENDER STUDIO <i>·</i> POWERED BY GITHUB ACTIONS</span><span>HyperFrames + Remotion</span></footer>
+        <footer className="footer"><span>RENDER STUDIO <i>·</i> BY MOEIDWAE</span><span>HyperFrames + Remotion</span></footer>
       </div>
     </main>
   </div>;
