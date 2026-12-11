@@ -1,7 +1,7 @@
 {
   "name": "Render Studio",
   "short_name": "Render Studio",
-  "description": "Render HyperFrames and Remotion projects with GitHub Actions.",
+  "description": "Render HyperFrames and Remotion projects in the cloud.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
