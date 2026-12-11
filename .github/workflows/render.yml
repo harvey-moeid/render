@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       fps:
-        description: Output frames per second
+        description: HyperFrames output FPS (Remotion follows the composition)
         required: true
         default: '30'
         type: choice
@@ -118,7 +118,6 @@ jobs:
           COMPOSITION_ID: ${{ inputs.composition_id }}
           ENTRY_FILE: ${{ inputs.entry_file }}
           RENDER_QUALITY: ${{ inputs.quality }}
-          RENDER_FPS: ${{ inputs.fps }}
           JOB_ID: ${{ inputs.job_id }}
         run: |
           set -euo pipefail
@@ -130,7 +129,7 @@ jobs:
           CRF=18
           if [ "$RENDER_QUALITY" = "draft" ]; then CRF=28; fi
           if [ "$RENDER_QUALITY" = "high" ]; then CRF=14; fi
-          npx --no-install remotion render "$ENTRY_FILE" "$COMPOSITION_ID" "$OUTPUT_DIR/$JOB_ID.mp4" --codec=h264 --crf="$CRF" --fps="$RENDER_FPS" --log=info
+          npx --no-install remotion render "$ENTRY_FILE" "$COMPOSITION_ID" "$OUTPUT_DIR/$JOB_ID.mp4" --codec=h264 --crf="$CRF" --log=info
       - name: Upload rendered video
         uses: actions/upload-artifact@v4
         with:
