@@ -1,0 +1,1 @@
+Workflow notes: `deploy.yml` publishes the static Vite app to GitHub Pages. `render.yml` accepts workflow_dispatch inputs and stores the resulting MP4 as an Actions artifact. Do not add a PAT as a repository secret for this static frontend; the app requests a short-lived-in-tab PAT from its operator.
