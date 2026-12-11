@@ -1,0 +1,140 @@
+name: Render composition
+run-name: Render ${{ inputs.job_id }} · ${{ inputs.engine }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Rendering engine
+        required: true
+        type: choice
+        options: [hyperframes, remotion]
+      archive_path:
+        description: ZIP path committed by Render Studio
+        required: true
+        type: string
+      job_id:
+        description: Unique render job identifier
+        required: true
+        type: string
+      fps:
+        description: Output frames per second
+        required: true
+        default: '30'
+        type: choice
+        options: ['24', '25', '30', '50', '60']
+      composition_id:
+        description: Remotion composition ID (ignored for HyperFrames)
+        required: false
+        type: string
+      entry_file:
+        description: Remotion entry file (default src/index.ts)
+        required: false
+        default: 'src/index.ts'
+        type: string
+      quality:
+        description: HyperFrames quality / Remotion CRF preset
+        required: true
+        default: standard
+        type: choice
+        options: [draft, standard, high]
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout uploaded project
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+      - name: Validate and safely extract ZIP
+        shell: bash
+        env:
+          ARCHIVE_PATH: ${{ inputs.archive_path }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARCHIVE_PATH" =~ ^\.render-studio/uploads/[A-Za-z0-9._-]+\.zip$ ]] || { echo 'Invalid archive path.'; exit 1; }
+          [[ "$JOB_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]] || { echo 'Invalid job ID.'; exit 1; }
+          test -f "$ARCHIVE_PATH" || { echo "Archive not found: $ARCHIVE_PATH"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/render-output"
+          python3 scripts/extract-safe-zip.py "$ARCHIVE_PATH" "$RUNNER_TEMP/render-project"
+          echo "PROJECT_DIR=$RUNNER_TEMP/render-project" >> "$GITHUB_ENV"
+          echo "OUTPUT_DIR=$RUNNER_TEMP/render-output" >> "$GITHUB_ENV"
+      - name: Install HyperFrames and render
+        if: inputs.engine == 'hyperframes'
+        shell: bash
+        env:
+          RENDER_FPS: ${{ inputs.fps }}
+          RENDER_QUALITY: ${{ inputs.quality }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          set -euo pipefail
+          # Install the renderer in an isolated folder so the dashboard's own dependencies are not installed.
+          TOOLS="$RUNNER_TEMP/hyperframes-tools"
+          mkdir -p "$TOOLS"
+          cp scripts/render-hyperframes.mjs "$TOOLS/"
+          cd "$TOOLS"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @hyperframes/producer@0.10.32 hyperframes@0.10.32
+          npx hyperframes browser ensure
+          node render-hyperframes.mjs
+      - name: Install Remotion project dependencies
+        if: inputs.engine == 'remotion'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Use the shallowest package.json, not whichever find returns first.
+          PROJECT_PACKAGE="$(find "$PROJECT_DIR" -maxdepth 5 -name package.json -not -path '*/node_modules/*' -printf '%d\t%p\n' | sort -n | head -1 | cut -f2-)"
+          test -n "$PROJECT_PACKAGE" || { echo 'Remotion ZIP must contain package.json'; exit 1; }
+          PROJECT_ROOT="$(dirname "$PROJECT_PACKAGE")"
+          echo "PROJECT_ROOT=$PROJECT_ROOT" >> "$GITHUB_ENV"
+          cd "$PROJECT_ROOT"
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          # Use the project's own Remotion versions. Only add the CLI if the project lacks it,
+          # matched to the project's remotion version so @remotion/* packages stay aligned.
+          REMOTION_VERSION="$(node -p "require('remotion/package.json').version" 2>/dev/null || true)"
+          test -n "$REMOTION_VERSION" || { echo 'The Remotion project must list "remotion" in its dependencies.'; exit 1; }
+          if [ ! -x node_modules/.bin/remotion ]; then
+            npm install --no-save "@remotion/cli@$REMOTION_VERSION"
+          fi
+          echo "Using Remotion $REMOTION_VERSION"
+      - name: Render Remotion composition
+        if: inputs.engine == 'remotion'
+        shell: bash
+        env:
+          COMPOSITION_ID: ${{ inputs.composition_id }}
+          ENTRY_FILE: ${{ inputs.entry_file }}
+          RENDER_QUALITY: ${{ inputs.quality }}
+          RENDER_FPS: ${{ inputs.fps }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          set -euo pipefail
+          [[ -n "$COMPOSITION_ID" ]] || { echo 'A Remotion composition ID is required.'; exit 1; }
+          [[ "$JOB_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]] || { echo 'Invalid job ID.'; exit 1; }
+          [[ "$ENTRY_FILE" != /* && "$ENTRY_FILE" != *'..'* ]] || { echo 'Invalid Remotion entry file path.'; exit 1; }
+          cd "$PROJECT_ROOT"
+          test -f "$ENTRY_FILE" || { echo "Entry file not found: $ENTRY_FILE"; exit 1; }
+          CRF=18
+          if [ "$RENDER_QUALITY" = "draft" ]; then CRF=28; fi
+          if [ "$RENDER_QUALITY" = "high" ]; then CRF=14; fi
+          npx --no-install remotion render "$ENTRY_FILE" "$COMPOSITION_ID" "$OUTPUT_DIR/$JOB_ID.mp4" --codec=h264 --crf="$CRF" --fps="$RENDER_FPS" --log=info
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-${{ inputs.job_id }}
+          path: ${{ runner.temp }}/render-output/*.mp4
+          if-no-files-found: error
+          retention-days: 14
