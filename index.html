@@ -9,6 +9,8 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Render Studio</title>
+    <style>/* Remotion follows the composition FPS: hide the frame rate picker */
+    .render-layout:has(.remotion-fields) .settings-panel .panel-head + .setting-block { display: none; }</style>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>
