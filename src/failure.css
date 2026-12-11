@@ -1,0 +1,4 @@
+.run-status.warn{background:#33291a;color:#ffd08a}
+.status-label.warn{color:#ffd08a;background:#33291a}
+.run-main .run-reason{white-space:normal;line-height:1.5;color:#ff9f9f}
+.run-main .run-reason.warn{color:#e5c17f}
