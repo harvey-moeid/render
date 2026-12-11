@@ -63,7 +63,7 @@ Rujukan: https://hyperframes.heygen.com/reference/html-schema (dokumentasi terba
 - Key `window.__timelines` harus sama dengan `data-composition-id`.
 - Timeline dibuat `paused: true` dan tidak boleh loop tanpa batas.
 - Elemen visual berwaktu memakai `class="clip"`; elemen video tidak.
-- Samakan panjang timeline dengan `data-duration`.
+- Samakan panjang timeline dengan `data-duration`. Catatan: dokumentasi terbaru menyarankan durasi diambil dari timeline tanpa `data-duration` di root; periksa ulang jika versi renderer dinaikkan.
 
 ## 3. Remotion
 
@@ -87,7 +87,7 @@ project.zip
 - `@remotion/cli` ditambahkan otomatis jika belum ada.
 - Entry default `src/index.ts`, relatif terhadap root project.
 - Composition ID wajib diisi dan harus sama persis.
-- FPS dari dashboard dikirim sebagai `--fps` dan menimpa FPS composition. Cek durasi hasil jika FPS berbeda.
+- FPS dari dashboard dikirim sebagai `--fps`. Flag ini baru tersedia sejak Remotion 4.0.424; pakai versi itu atau lebih baru agar pilihan FPS berlaku.
 - CRF: draft 28, standard 18, high 14.
 
 ## 4. Cara membuat ZIP
