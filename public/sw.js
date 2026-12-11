@@ -1,8 +1,8 @@
 // Render Studio service worker: caches the app shell only.
 // It never touches cross-origin requests, so GitHub API calls, uploads,
 // artifact downloads and the token are never cached.
-const CACHE = 'render-studio-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'render-studio-v2'; // bumped so the old cached icons are replaced
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo-mark.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

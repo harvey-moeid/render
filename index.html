@@ -6,11 +6,16 @@
     <meta name="theme-color" content="#0b0d12" />
     <meta name="description" content="Render HyperFrames and Remotion projects with GitHub Actions." />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Render Studio</title>
     <style>/* Remotion follows the composition FPS: hide the frame rate picker */
-    .render-layout:has(.remotion-fields) .settings-panel .panel-head + .setting-block { display: none; }</style>
+    .render-layout:has(.remotion-fields) .settings-panel .panel-head + .setting-block { display: none; }
+    /* Mascot logo in the sidebar. If logo-mark.png is missing, the original green tile stays visible. */
+    .brand-mark { position: relative; }
+    .brand-mark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: url('/logo-mark.png') center / cover no-repeat; }</style>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>
