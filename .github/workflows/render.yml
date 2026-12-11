@@ -96,7 +96,11 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund @hyperframes/producer@0.10.32 hyperframes@0.10.32 || fail 'HyperFrames install failed' 'Could not install the HyperFrames packages. This is usually temporary; try again.'
           npx hyperframes browser ensure || fail 'HyperFrames browser failed' 'Could not prepare the headless browser used by HyperFrames. This is usually temporary; try again.'
-          node render-hyperframes.mjs || fail 'HyperFrames render failed' 'HyperFrames could not render the composition. Check that index.html and the assets it uses load correctly.'
+          if ! node render-hyperframes.mjs 2>&1 | tee "$RUNNER_TEMP/hyperframes.log"; then
+            # Surface the first error line (for example "Error: HyperFrames ZIP must contain index.html...") as the reason.
+            REASON="$(grep -m1 -E '^[A-Za-z]*Error:' "$RUNNER_TEMP/hyperframes.log" | cut -c1-300 | tr -d '\r' || true)"
+            fail 'HyperFrames render failed' "${REASON:-HyperFrames could not render the composition. Check that index.html and the assets it uses load correctly.}"
+          fi
       - name: Install Remotion project dependencies
         if: inputs.engine == 'remotion'
         shell: bash
