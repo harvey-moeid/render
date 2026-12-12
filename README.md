@@ -60,7 +60,7 @@ ZIP must contain a `package.json`, source files, public assets, and a working Re
 - GitHub Actions usage and artifact retention are subject to your GitHub plan and repository settings. Artifacts are retained for 14 days by this workflow. Downloads are delivered as a GitHub artifact ZIP containing the MP4.
 - The web app can dispatch and monitor jobs, but it cannot show a live frame-by-frame render progress bar from GitHub Actions. While any run is queued or rendering, the History list refreshes every 10 seconds; detailed logs are available by opening the run in GitHub.
 - A workflow run is not a dedicated queue service. GitHub schedules runners according to its concurrency and usage limits.
-- The current UI keeps render settings intentionally narrow. HyperFrames composition dimensions come from the HTML project; the selected FPS and quality (draft, standard or high) are passed to its Producer. Remotion always renders at the composition's own frame rate (the frame rate picker is hidden); quality maps to CRF (draft 28, standard 18, high 14).
+- The current UI keeps render settings intentionally narrow. HyperFrames composition dimensions come from the HTML project; the selected FPS and quality (draft, standard or high) are passed to its Producer. Remotion always renders at the composition's own frame rate: the frame rate picker is still shown for both engines, but the workflow ignores it for Remotion. Quality maps to CRF (draft 28, standard 18, high 14).
 - The output download is the GitHub Actions artifact ZIP, containing the rendered MP4.
 
 ## Install on Android (PWA)
