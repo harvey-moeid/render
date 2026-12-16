@@ -34,7 +34,7 @@
       html, body { margin: 0; background: var(--splash-bg); }
       #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 22px; background: var(--splash-bg); transition: opacity .25s ease; }
       #splash.hide { opacity: 0; pointer-events: none; }
-      #splash img { width: 88px; height: 88px; border-radius: 24px; box-shadow: 0 10px 30px rgba(37, 99, 235, .25); }
+      #splash img { width: 88px; height: 88px; }
       #splash i { display: block; width: 72px; height: 4px; border-radius: 4px; background: var(--splash-track); overflow: hidden; }
       #splash i::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 4px; background: #2563EB; animation: splash-run 1s ease-in-out infinite; }
       @keyframes splash-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
