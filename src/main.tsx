@@ -166,10 +166,10 @@ function App() {
     }
   };
 
-  // Load the reason for runs that failed (once per run).
+  // Load the reason for runs that failed (once per run). The list holds at most 20 runs, so every failed run gets its reason.
   useEffect(() => {
     if (!connected) return;
-    const targets = runs.filter((run) => run.status === 'completed' && run.conclusion && run.conclusion !== 'success' && run.conclusion !== 'cancelled' && run.conclusion !== 'skipped' && !requestedReasons.current.has(run.id)).slice(0, 5);
+    const targets = runs.filter((run) => run.status === 'completed' && run.conclusion && run.conclusion !== 'success' && run.conclusion !== 'cancelled' && run.conclusion !== 'skipped' && !requestedReasons.current.has(run.id)).slice(0, 20);
     for (const run of targets) {
       requestedReasons.current.add(run.id);
       getRunFailure(config, run.id)
