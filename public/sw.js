@@ -3,7 +3,7 @@
 // - Never touches cross-origin requests: GitHub API calls, uploads, artifact
 //   downloads and the token are never cached.
 // - A new version waits until the user taps "Update" (SKIP_WAITING message).
-const CACHE = 'render-studio-v3';
+const CACHE = 'render-studio-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo-mark.png'];
 const NAVIGATION_TIMEOUT = 3000;
 
