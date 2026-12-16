@@ -122,9 +122,12 @@ const STEP_HINTS: Record<string, string> = {
   'Upload rendered video': 'The render finished without producing an MP4 file.',
 };
 
+const CHECKS_TIP = ' Tip: give the token the "Checks: Read" permission to see the exact reason here.';
+
 /**
  * Explains why a finished run failed, using the failing step and the workflow's own ::error annotations.
- * Reading annotations needs "Checks: Read"; without it we fall back to a hint based on the failed step.
+ * Reading annotations needs "Checks: Read"; without it we fall back to a hint based on the failed step
+ * (and say how to get the exact reason).
  */
 export async function getRunFailure(config: GitHubConfig, runId: number): Promise<string | null> {
   const data = await request<{ jobs: { id: number; name: string; conclusion: string | null; steps?: { name: string; conclusion: string | null }[] }[] }>(
@@ -135,14 +138,16 @@ export async function getRunFailure(config: GitHubConfig, runId: number): Promis
   const step = job.steps?.find((s) => s.conclusion === 'failure' || s.conclusion === 'timed_out');
 
   let detail: string | null = null;
+  let annotationsUnreadable = false;
   try {
     const annotations = await request<{ message: string; annotation_level: string }[]>(config, `/repos/${config.owner}/${config.repo}/check-runs/${job.id}/annotations`);
     detail = annotations.find((a) => a.annotation_level === 'failure' && !/^Process completed with exit code/i.test(a.message))?.message ?? null;
-  } catch { /* token may lack Checks: Read */ }
+  } catch { annotationsUnreadable = true; /* token may lack Checks: Read */ }
 
   const where = step ? ` (step: ${step.name})` : '';
   if (detail) return `${detail}${where}`;
-  if (step) return `${STEP_HINTS[step.name] ?? 'A step of the render workflow failed.'}${where}`;
+  const tip = annotationsUnreadable ? CHECKS_TIP : '';
+  if (step) return `${STEP_HINTS[step.name] ?? 'A step of the render workflow failed.'}${where}${tip}`;
   if (job.conclusion === 'timed_out') return 'The render took too long and was stopped by GitHub.';
-  return 'The job failed before any step ran. Open the run on GitHub for details.';
+  return `The job failed before any step ran. Open the run on GitHub for details.${tip}`;
 }

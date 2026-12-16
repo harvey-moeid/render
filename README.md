@@ -27,6 +27,7 @@ Create a **fine-grained Personal Access Token** scoped to the repository where t
 
 - **Contents: Read and write** (commit the uploaded ZIP)
 - **Actions: Read and write** (dispatch workflow, read runs and artifacts)
+- **Checks: Read** (optional, but recommended: lets the dashboard show the exact reason a render failed; without it you only get a general hint based on the failed step)
 - **Metadata: Read-only**
 
 The token is entered in Settings in the browser. It is deliberately not stored in localStorage and is cleared when the tab is closed/reloaded. Use a dedicated repository for this app. Never paste a token into source code or GitHub Pages settings.
