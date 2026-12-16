@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+    <img src="docs/logo-light.png" alt="Render Studio" width="420">
+  </picture>
+</p>
+
 # GitHub Render Studio
 
 A static React + Vite dashboard hosted on GitHub Pages. It uploads a separate HyperFrames or Remotion ZIP to a repository and dispatches a GitHub Actions workflow to render an MP4. The resulting MP4 is stored as a GitHub Actions artifact.
