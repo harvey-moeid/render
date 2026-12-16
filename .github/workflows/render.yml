@@ -45,7 +45,8 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    # Backstop for the whole job. The render steps have their own shorter limits so a timeout is reported as a failure.
+    timeout-minutes: 60
     steps:
       - name: Checkout uploaded project
         uses: actions/checkout@v4
@@ -79,6 +80,7 @@ jobs:
           echo "PROJECT_DIR=$RUNNER_TEMP/render-project" >> "$GITHUB_ENV"
           echo "OUTPUT_DIR=$RUNNER_TEMP/render-output" >> "$GITHUB_ENV"
       - name: Install HyperFrames and render
+        timeout-minutes: 45
         if: inputs.engine == 'hyperframes'
         shell: bash
         env:
@@ -110,6 +112,7 @@ jobs:
             fail 'HyperFrames render failed' "${REASON:-HyperFrames could not render the composition. Check that index.html and the assets it uses load correctly.}"
           fi
       - name: Install Remotion project dependencies
+        timeout-minutes: 10
         if: inputs.engine == 'remotion'
         shell: bash
         run: |
@@ -146,6 +149,7 @@ jobs:
           fi
           echo "Using Remotion $REMOTION_VERSION"
       - name: Render Remotion composition
+        timeout-minutes: 45
         if: inputs.engine == 'remotion'
         shell: bash
         env:
